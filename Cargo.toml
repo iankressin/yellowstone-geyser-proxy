@@ -2,6 +2,22 @@
 name = "sqd-yellowstone-geyser-proxy"
 version = "0.1.0"
 edition = "2021"
+autobins = false
+
+# Auto-discovery of binaries is disabled so the diagnostic `block_auditor` binary
+# is only built when its feature is enabled. This keeps it out of the default
+# `cargo build --release` used by the Docker image — the proxy image is unaffected.
+[[bin]]
+name = "sqd-yellowstone-geyser-proxy"
+path = "src/main.rs"
+
+[[bin]]
+name = "block_auditor"
+path = "src/bin/block_auditor.rs"
+required-features = ["auditor"]
+
+[features]
+auditor = []
 
 [dependencies]
 anyhow = "1.0.98"
