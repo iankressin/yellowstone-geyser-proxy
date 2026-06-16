@@ -252,6 +252,27 @@ async fn receive_updates(
 
                 debug!(slot = slot, block_age = block_age as u64, "block received");
 
+                // Reject incomplete blocks. Yellowstone assembles "full" blocks from
+                // separately-streamed messages and can deliver a block with fewer
+                // transactions than it executed; `executed_transaction_count` is the
+                // authoritative count. We compare it against the raw, unfiltered
+                // transaction list (votes are counted in both numbers). Relaying a partial
+                // block would silently drop transactions, so we skip it instead: the
+                // downstream data service then sees a continuity gap on the next block and
+                // backfills the whole block from getBlock, which is complete.
+                let expected_transactions = block.executed_transaction_count;
+                let received_transactions = block.transactions.len() as u64;
+                if received_transactions != expected_transactions {
+                    warn!(
+                        slot = slot,
+                        received = received_transactions,
+                        expected = expected_transactions,
+                        missing = expected_transactions as i64 - received_transactions as i64,
+                        "skipping incomplete block (transaction count mismatch)"
+                    );
+                    continue;
+                }
+
                 let (mapping_tx, mapping_rx) = tokio::sync::oneshot::channel();
 
                 MAPPING_POOL.spawn(move || {
