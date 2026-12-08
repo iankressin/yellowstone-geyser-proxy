@@ -134,6 +134,11 @@ fn render_transaction(json: &mut JsonBuilder, tx: &SubscribeUpdateTransactionInf
         } else {
             json.null();
         });
+        safe_prop!(json, "costUnits", if let Some(units) = meta.cost_units {
+            json.number_str(units);
+        } else {
+            json.null();
+        });
         safe_prop!(json, "err", if let Some(err) = meta.err.as_ref() {
             let err: TransactionError = bincode::deserialize(&err.err).with_context(|| {
                 anyhow!(
@@ -306,4 +311,44 @@ fn render_rewards(json: &mut JsonBuilder, rewards: &[Reward]) -> anyhow::Result<
     }
     json.end_array();
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::render_block;
+    use crate::geyser::api::{SubscribeUpdateBlock, SubscribeUpdateTransactionInfo};
+    use crate::geyser::solana::storage::confirmed_block::{
+        Message, MessageHeader, Transaction, TransactionStatusMeta,
+    };
+
+    fn block_with_cost_units(cost_units: Option<u64>) -> SubscribeUpdateBlock {
+        SubscribeUpdateBlock {
+            transactions: vec![SubscribeUpdateTransactionInfo {
+                transaction: Some(Transaction {
+                    signatures: vec![vec![1; 64]],
+                    message: Some(Message {
+                        header: Some(MessageHeader::default()),
+                        ..Default::default()
+                    }),
+                }),
+                meta: Some(TransactionStatusMeta {
+                    cost_units,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn renders_cost_units() {
+        let json = render_block(&block_with_cost_units(Some(2725)), true).unwrap();
+        assert!(json.contains(r#""costUnits":"2725""#), "{json}");
+    }
+
+    #[test]
+    fn renders_absent_cost_units_as_null() {
+        let json = render_block(&block_with_cost_units(None), true).unwrap();
+        assert!(json.contains(r#""costUnits":null"#), "{json}");
+    }
 }
